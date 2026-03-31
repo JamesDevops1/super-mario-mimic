@@ -1,35 +1,30 @@
-# Build stage
+# ---------- Stage 1: Build ----------
 FROM node:18-alpine AS build
 
-# Set working directory
 WORKDIR /app
 
-# Copy package files
 COPY package*.json ./
-
-# Install all dependencies
 RUN npm ci
 
-# Copy source code
 COPY . .
-
-# Build the application
 RUN npm run build
 
-# Production stage
-FROM node:18-alpine
 
-# Set working directory
-WORKDIR /app
+# ---------- Stage 2: Production ----------
+FROM nginx:alpine
 
-# Copy built assets from the build stage
-COPY --from=build /app/dist ./dist
+# Remove default nginx files
+RUN rm -rf /usr/share/nginx/html/*
 
-# Install a simple HTTP server
-RUN npm install -g http-server
+# Copy built app
+COPY --from=build /app/dist /usr/share/nginx/html
 
-# Expose port
-EXPOSE 8080
+# Expose nginx port
+EXPOSE 80
 
-# Start the server
-CMD ["http-server", "dist", "-p", "8080", "-c-1"]
+# Healthcheck
+HEALTHCHECK --interval=30s --timeout=3s \
+  CMD wget --no-verbose --tries=1 --spider http://localhost || exit 1
+
+# Start nginx
+CMD ["nginx", "-g", "daemon off;"]
